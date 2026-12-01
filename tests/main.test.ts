@@ -168,7 +168,8 @@ describe("agent permission enforcement", () => {
     assert.match(fromArg, /OK Registered: orchestrator/)
     await assert.rejects(before(hooks, "edit", "arg-session", { filePath: "a.ts" }), /read-only/)
 
-    await assert.rejects(registerAgent.execute({ agentType: "developer" }, {}))
+    const missing = await registerAgent.execute({ agentType: "developer" }, {})
+    assert.match(missing, /ERROR Session ID required/)
   })
 
   test("allows edits for writing agents", async () => {
