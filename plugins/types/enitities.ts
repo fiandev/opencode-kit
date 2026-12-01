@@ -1,10 +1,20 @@
 import { z } from "zod"
 
+/** V2-compatible tool execution context forwarded from the OpenCode plugin runtime. */
+export interface ToolContext {
+  readonly sessionID?: string
+  readonly agent?: string
+  readonly messageID?: string
+  readonly id?: string
+  readonly signal?: AbortSignal
+  readonly progress?: (update: Readonly<Record<string, unknown>>) => Promise<void>
+}
+
 /** A tool definition kept in the internal, Zod-based shape used by the plugin. */
 export interface ToolDefinition<Args extends z.ZodRawShape = z.ZodRawShape> {
   description: string
   args: Args
-  execute: (args: z.infer<z.ZodObject<Args>>, context: unknown) => Promise<string>
+  execute: (args: z.infer<z.ZodObject<Args>>, context: ToolContext) => Promise<string>
 }
 
 // Types for agent permissions (constraint enforcement)

@@ -13,7 +13,7 @@ export const agentsTools = (ctx: PluginContext): Record<string, ToolDefinition> 
 Call this when spawning a subagent to define what it can and cannot do.
 The plugin will then BLOCK any unauthorized actions.`,
     args: {
-      sessionID: tool.schema.string().describe("The session ID of the agent"),
+      sessionID: tool.schema.string().optional().describe("The session ID of the agent"),
       agentType: tool.schema.enum([
         "orchestrator", "analyst", "architect", "developer",
         "tester", "reviewer", "fixer", "merger", "security", "pentester", "typescript-engineer",
@@ -24,8 +24,13 @@ The plugin will then BLOCK any unauthorized actions.`,
       allowedPaths: tool.schema.array(tool.schema.string()).optional().describe("Paths the agent can edit (glob patterns)"),
       deniedPaths: tool.schema.array(tool.schema.string()).optional().describe("Paths explicitly denied"),
     },
-    async execute(args) {
-      const { sessionID, agentType, worktree, allowedPaths, deniedPaths } = args
+    async execute(args, context) {
+      const sessionID = context?.sessionID || args.sessionID
+      if (!sessionID) {
+        return "ERROR Session ID required"
+      }
+
+      const { agentType, worktree, allowedPaths, deniedPaths } = args
 
       // Define default permissions based on agent type
       const canEdit = !READ_ONLY_AGENTS.includes(agentType)
