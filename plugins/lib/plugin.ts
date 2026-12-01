@@ -30,8 +30,9 @@ export const MultiAgentDevPlugin = Plugin.define({
           name,
           description: definition.description,
           input,
-          async execute(args) {
-            return { content: await definition.execute(args as never, {} as never) }
+          async execute(args, context) {
+            const parsedArgs = (args && typeof args === "object" ? args : {}) as Record<string, unknown>
+            return { content: await definition.execute(parsedArgs, context) }
           },
         })
       }
