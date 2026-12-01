@@ -148,6 +148,29 @@ describe("agent permission enforcement", () => {
     }
   })
 
+  test("derives sessionID from context.sessionID when omitted and honors explicit arg fallback", async () => {
+    const { hooks } = await setupRepo()
+    const registerAgent = getTool(hooks, "register_agent")
+
+    assert.equal(registerAgent.args.sessionID.safeParse(undefined).success, true)
+
+    const fromCtx = await registerAgent.execute(
+      { agentType: "orchestrator" },
+      { sessionID: "ctx-session", agent: "orchestrator" },
+    )
+    assert.match(fromCtx, /OK Registered: orchestrator/)
+    await assert.rejects(before(hooks, "edit", "ctx-session", { filePath: "a.ts" }), /read-only/)
+
+    const fromArg = await registerAgent.execute(
+      { sessionID: "arg-session", agentType: "orchestrator" },
+      {},
+    )
+    assert.match(fromArg, /OK Registered: orchestrator/)
+    await assert.rejects(before(hooks, "edit", "arg-session", { filePath: "a.ts" }), /read-only/)
+
+    await assert.rejects(registerAgent.execute({ agentType: "developer" }, {}))
+  })
+
   test("allows edits for writing agents", async () => {
     const { hooks } = await setupRepo()
     await register(hooks, { sessionID: "dev", agentType: "developer" })
@@ -691,6 +714,29 @@ describe("reporting tools", () => {
     const status = tools.get("status")
     assert.ok(status)
     assert.equal((await status.execute({}, {}))?.content, "No worktrees")
+
+    const registerAgent = tools.get("register_agent")
+    assert.ok(registerAgent)
+    const regResult = await registerAgent.execute(
+      { agentType: "orchestrator" },
+      {
+        sessionID: "v2-ctx-session",
+        agent: "orchestrator",
+        messageID: "msg-1",
+        id: "call-1",
+        signal: new AbortController().signal,
+        progress: () => {},
+      },
+    )
+    assert.match(String(regResult?.content), /OK Registered: orchestrator/)
+
+    const guard = toolHooks.get("execute.before")!
+    await assert.rejects(
+      async () => {
+        await guard({ tool: "edit", sessionID: "v2-ctx-session", id: "call-2", input: { filePath: "a.ts" } })
+      },
+      /read-only/,
+    )
 
     const contextHook = sessionHooks.get("context")!
     assert.equal(contextHook.options, undefined)
