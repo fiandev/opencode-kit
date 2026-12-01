@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `package.json`: declare `"exports": { ".": "./dist/main.js" }` alongside `"main"` per OpenCode plugin packaging guidance.
+
+### Fixed
+
+- V2 tool-context handling in the OpenCode plugin wrapper.
+
 ## [2.2.0] - 2026-11-21
 
 ### Added

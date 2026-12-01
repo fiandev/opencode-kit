@@ -13,7 +13,7 @@ level.
 - Package: `@fiandev/opencode-kit`
 - Plugin id: `fiandev.opencode-kit`
 - Runtime: OpenCode V2 API — `@opencode/plugin@2.0.23`, `zod@4`
-- Distribution: the plugin is bundled to `dist/main.js` (`main: dist/main.js`) and the
+- Distribution: the plugin is bundled to `dist/main.js` (`main: dist/main.js`, `exports["."]: ./dist/main.js`) and the
   installer to `install.js`; both are produced at `prepack`, and npm only ships the
   compiled output plus `agents/`, `commands/`, and `skills/`
 - Package manager / test runner: **Bun** (Node 22 in CI)
@@ -41,12 +41,10 @@ agents/             # 20 agent definitions (Markdown + YAML frontmatter)
 commands/           # slash-command definitions (/orchestration, /plan, /pr, /commit, ...)
 plugins/            # plugin source (bundled to dist/main.js by `bun run build`)
   main.ts           # source entry — thin barrel, no logic
-  plugin.ts         # Plugin.define({ id, setup }) runtime wiring
-  hooks.ts          # createPluginHooks — merges tool domains + hooks
-  types.ts          # shared types (leaf module)
-  constants.ts      # PACKAGE_NAME, CURRENT_VERSION, FALLBACK_MODEL, READ_ONLY_AGENTS
-  lib/              # tool helper, errors, glob, util, context, registry, guard
+  includes/         # hooks.ts (createPluginHooks), constants.ts (PACKAGE_NAME, CURRENT_VERSION, FALLBACK_MODEL, READ_ONLY_AGENTS)
+  lib/              # plugin.ts (Plugin.define), tool helper, errors, glob, util, context, registry, guard
   tools/            # tool domains: worktree, quality, report, ci, agents, security
+  types/            # enitities.ts — shared types (leaf module)
 skills/workflow/    # SKILL.md describing the orchestration workflow
 tests/main.test.ts  # node:test suite
 tests/install.test.ts # installer regression suite (temp package root, symlink targets)
@@ -69,38 +67,40 @@ domain module instead of growing a new file, and put shared logic in `lib/`.
 
 ```
 plugins/
-├── main.ts          # source entry bundled to package.json "main" (dist/main.js) —
-│                    # thin barrel re-exporting createPluginHooks, MultiAgentDevPlugin,
-│                    # default. No logic.
-├── plugin.ts        # MultiAgentDevPlugin = Plugin.define({ id: "fiandev.opencode-kit", setup })
-│                    # wires tools via ctx.tool.transform, the guard via ctx.tool.hook("execute.before"),
-│                    # chat.params via ctx.session.hook("context"), and the event subscription.
-├── hooks.ts         # createPluginHooks({ directory, log }) — merges all tool domains + hooks
-├── types.ts         # shared types incl. ToolDefinition, PluginContext, ToolFactory (leaf module)
-├── constants.ts     # PACKAGE_NAME, CURRENT_VERSION, FALLBACK_MODEL, READ_ONLY_AGENTS
+├── main.ts              # source entry bundled to dist/main.js (package.json "main" & "exports") —
+│                        # thin barrel re-exporting createPluginHooks, MultiAgentDevPlugin,
+│                        # default. No logic.
+├── includes/
+│   ├── hooks.ts         # createPluginHooks({ directory, log }) — merges all tool domains + hooks
+│   └── constants.ts     # PACKAGE_NAME, CURRENT_VERSION, FALLBACK_MODEL, READ_ONLY_AGENTS
 ├── lib/
-│   ├── tool.ts      # local tool() helper
-│   ├── errors.ts    # errorMessage / errorOutput
-│   ├── glob.ts      # matchGlob
-│   ├── util.ts      # firstString / readWorktreeBranch
-│   ├── context.ts   # createPluginContext: baseDirectory, runCommand, getGitRoot,
-│   │                # getCurrentBranch, logEvent, checkForUpdates
-│   ├── registry.ts  # the single process-wide agentPermissions Map + accessors
-│   └── guard.ts     # createToolBeforeGuard — tool.execute.before constraint enforcement
-└── tools/           # each exports <domain>Tools(ctx): Record<string, ToolDefinition>
-    ├── worktree.ts  # worktree_create, status, merge, cleanup, done, blocked, read_task
-    ├── quality.ts   # test, final_check
-    ├── report.ts    # log, visualize, analyze, create_plan, review
-    ├── ci.ts        # check_update, push_and_watch
-    ├── agents.ts    # register_agent, unregister_agent
-    └── security.ts  # pentest_check_tools, pentest_scan, security_scan
+│   ├── plugin.ts        # MultiAgentDevPlugin = Plugin.define({ id: "fiandev.opencode-kit", setup })
+│   │                    # wires tools via ctx.tool.transform, the guard via ctx.tool.hook("execute.before"),
+│   │                    # chat.params via ctx.session.hook("context"), and the event subscription.
+│   ├── tool.ts          # local tool() helper
+│   ├── errors.ts        # errorMessage / errorOutput
+│   ├── glob.ts          # matchGlob
+│   ├── util.ts          # firstString / readWorktreeBranch
+│   ├── context.ts       # createPluginContext: baseDirectory, runCommand, getGitRoot,
+│   │                    # getCurrentBranch, logEvent, checkForUpdates
+│   ├── registry.ts      # the single process-wide agentPermissions Map + accessors
+│   └── guard.ts         # createToolBeforeGuard — tool.execute.before constraint enforcement
+├── tools/               # each exports <domain>Tools(ctx): Record<string, ToolDefinition>
+│   ├── worktree.ts      # worktree_create, status, merge, cleanup, done, blocked, read_task
+│   ├── quality.ts       # test, final_check
+│   ├── report.ts        # log, visualize, analyze, create_plan, review
+│   ├── ci.ts            # check_update, push_and_watch
+│   ├── agents.ts        # register_agent, unregister_agent
+│   └── security.ts      # pentest_check_tools, pentest_scan, security_scan
+└── types/
+    └── enitities.ts     # shared types incl. ToolDefinition, PluginContext, ToolFactory (leaf module)
 ```
 
-Dependency direction is acyclic: `main.ts → plugin.ts → hooks.ts → {lib/*, tools/*}`.
-`types.ts` is a leaf and imports only `zod`; `lib/registry.ts` owns the `agentPermissions`
+Dependency direction is acyclic: `main.ts → {lib/plugin.ts, includes/hooks.ts} → {lib/*, tools/*}`.
+`types/enitities.ts` is a leaf and imports only `zod`; `lib/registry.ts` owns the `agentPermissions`
 Map and is imported by both `lib/guard.ts` and `tools/agents.ts`. Tools never import
-`hooks.ts`, `plugin.ts`, `main.ts`, or each other. Import specifiers inside `plugins/` are
-extensionless (`"./types"`, `"../lib/tool"`), so no `tsconfig` change is needed.
+`includes/hooks.ts`, `lib/plugin.ts`, `main.ts`, or each other. Import specifiers inside `plugins/` are
+extensionless (`"../types/enitities"`, `"../lib/tool"`), so no `tsconfig` change is needed.
 
 ### Invariants
 
@@ -115,10 +115,10 @@ extensionless (`"./types"`, `"../lib/tool"`), so no `tsconfig` change is needed.
 
 ### Entry points and helpers
 
-- `createPluginHooks({ directory, log })` (`hooks.ts`) — builds the testable hook object
+- `createPluginHooks({ directory, log })` (`includes/hooks.ts`) — builds the testable hook object
   (`tool`, `tool.execute.before`, `chat.params`, `event`) by merging the tool domains in
   `tools/*`. Tests call this directly; no running OpenCode server is needed.
-- `MultiAgentDevPlugin` (`plugin.ts`) — `Plugin.define({ id: "fiandev.opencode-kit", setup })`
+- `MultiAgentDevPlugin` (`lib/plugin.ts`) — `Plugin.define({ id: "fiandev.opencode-kit", setup })`
   wires the hooks into the V2 runtime.
 - `tool()` helper (`lib/tool.ts`) — local typed wrapper over a Zod schema (`description`,
   `args`, `execute`) so tool definitions stay compact.
